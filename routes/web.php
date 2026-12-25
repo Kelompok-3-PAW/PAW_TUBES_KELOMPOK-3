@@ -1,47 +1,45 @@
 <?php
 
-use App\Http\Controllers\AnggotaController;
-use App\Http\Controllers\AuthController;
-use App\Http\Controllers\BukuController;
+use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\BranchController;
 use App\Http\Controllers\DashboardController;
-use App\Http\Controllers\HomeController;
-use App\Http\Controllers\PeminjamanController;
+use App\Http\Controllers\ReportController;
+use App\Http\Controllers\ServiceController;
+use App\Http\Controllers\TransactionController;
+use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
-// ============================================================
-// 1. PUBLIC ROUTES (Dapat diakses oleh semua pengguna / Guest)
-// ============================================================
-Route::get('/', [HomeController::class, 'index'])->name('home');
-Route::get('/katalog/{buku}', [HomeController::class, 'show'])->name('buku.publik.show');
-
-// Rute Autentikasi (Hanya untuk pengguna yang belum login)
 Route::middleware('guest')->group(function () {
-    Route::get('/login', [AuthController::class, 'showLoginForm'])->name('login');
-    Route::post('/login', [AuthController::class, 'login']);
-    Route::get('/register', [AuthController::class, 'showRegisterForm'])->name('register');
-    Route::post('/register', [AuthController::class, 'register']);
+    Route::get('/login', [LoginController::class, 'create'])->name('login');
+    Route::post('/login', [LoginController::class, 'store'])->name('login.store');
 });
 
-// Logout (Hanya untuk pengguna yang sudah login)
-Route::post('/logout', [AuthController::class, 'logout'])->name('logout')->middleware('auth');
+Route::middleware('auth')->group(function () {
+    Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
+    Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
 
-// ============================================================
-// 2. ADMIN ROUTES
-// ============================================================
-// TODO: Tambahkan proteksi middleware 'role:admin' pada grup rute admin di bawah ini
-Route::middleware(['auth', 'role:admin'])->group(function () {
+    // Dapat diakses admin & staf
+    Route::get('/services', [ServiceController::class, 'index'])->name('services.index');
+    Route::get('/transactions', [TransactionController::class, 'index'])->name('transactions.index');
 
-    // Dashboard
-    Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    // Khusus staf cabang: input transaksi
+    // (didefinisikan sebelum /transactions/{transaction} agar "create" tidak dianggap ID)
+    Route::middleware('role:staff')->group(function () {
+        Route::get('/transactions/create', [TransactionController::class, 'create'])->name('transactions.create');
+        Route::post('/transactions', [TransactionController::class, 'store'])->name('transactions.store');
+    });
 
-    // Resource CRUD Data Buku (dengan fitur Upload Cover)
-    Route::resource('buku', BukuController::class);
+    Route::get('/transactions/{transaction}', [TransactionController::class, 'show'])->name('transactions.show');
+    Route::patch('/transactions/{transaction}/status', [TransactionController::class, 'updateStatus'])->name('transactions.status');
 
-    // Resource CRUD Data Anggota
-    Route::resource('anggota', AnggotaController::class)->parameters(['anggota' => 'anggota']);
+    // Khusus admin pusat
+    Route::middleware('role:admin')->group(function () {
+        Route::resource('services', ServiceController::class)->except(['index', 'show']);
+        Route::resource('branches', BranchController::class)->except(['show']);
+        Route::resource('users', UserController::class)->except(['show']);
 
-    // Resource Peminjaman & Transaksi Pengembalian
-    Route::resource('peminjaman', PeminjamanController::class);
-    Route::put('/peminjaman/{peminjaman}/kembali', [PeminjamanController::class, 'kembali'])->name('peminjaman.kembali');
+        Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
+        Route::get('/reports/csv', [ReportController::class, 'csv'])->name('reports.csv');
+        Route::get('/reports/print', [ReportController::class, 'print'])->name('reports.print');
+    });
 });
-
